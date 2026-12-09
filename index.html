@@ -129,9 +129,10 @@
             </div>
           </fieldset>
           <div id="emojiNameBox" class="field" hidden>
-            <p class="help" id="emojiNameNote"></p>
+            <p class="help" id="emojiNameNote" tabindex="-1"></p>
+            <ul id="emojiUnknownList" class="manage-list"></ul>
             <div class="actions">
-              <button type="button" id="stripEmojiButton" class="button secondary" aria-describedby="emojiNameNote">絵文字の名前を絵文字にする</button>
+              <button type="button" id="stripEmojiButton" class="button secondary" aria-describedby="emojiNameNote">残りの名前をすべて削除</button>
               <button type="button" id="undoStripEmojiButton" class="button secondary" hidden>変える前に戻す</button>
             </div>
           </div>
@@ -427,6 +428,12 @@
           <input type="text" id="newTag">
           <button type="button" id="addTagButton" class="button secondary">追加</button>
         </div>
+      </section>
+
+      <section data-admin-only aria-labelledby="emojiAliasHeading">
+        <h2 id="emojiAliasHeading" tabindex="-1">登録した絵文字</h2>
+        <p class="help">「文章を整える」のあと、置き換えられなかった絵文字の名前に登録した絵文字です。全員の画面で使われます。標準の絵文字は最初から入っているので、ここには出ません。</p>
+        <ul id="emojiAliasList" class="manage-list"></ul>
       </section>
 
       <section data-admin-only aria-labelledby="authorManageHeading">

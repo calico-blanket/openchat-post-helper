@@ -435,7 +435,9 @@
    * 1行の絵文字の名前を、対照表の絵文字に置き換える（table を渡さない・表にない名前は取り除く）。
    * { line, count, replaced, removedAtEnd } を返す（count は置き換えと取り除きの合計）。
    */
-  function stripEmojiNamesInLine(line, table) {
+  function stripEmojiNamesInLine(line, table, opts) {
+    var keepUnknown = !!(opts && opts.keepUnknown);
+    var unknown = (opts && opts.unknown) || null;
     var MARK = '\u0000';
     var out = '';
     var last = 0;
@@ -462,6 +464,14 @@
         out += emoji;
         replaced++;
         prevReplaced = true;
+      } else if (keepUnknown) {
+        // 表にない名前は、そのまま残す（残った名前は画面で登録するか削除する）
+        out += line.slice(m.index, EMOJI_NAME_PATTERN.lastIndex);
+        if (unknown) { unknown.push(m[1]); }
+        prevReplaced = false;
+        prevEnd = EMOJI_NAME_PATTERN.lastIndex;
+        last = EMOJI_NAME_PATTERN.lastIndex;
+        continue;
       } else {
         out += MARK;
         prevReplaced = false;
@@ -484,12 +494,12 @@
    *   - Slack のコピーで最後に付く「（編集済み）」も取り除く
    * { text, count, replaced } を返す（count は処理した名前の数、replaced はそのうち置き換えた数）。
    */
-  function stripEmojiNames(text, table) {
+  function stripEmojiNames(text, table, opts) {
     var source = String(text || '').replace(/[ \t\u3000]*[（(](?:編集済み|edited)[）)][ \t\u3000]*(\n*)$/, '$1');
     var total = 0;
     var replaced = 0;
     var lines = source.split('\n').map(function (line) {
-      var r = stripEmojiNamesInLine(line, table);
+      var r = stripEmojiNamesInLine(line, table, opts);
       total += r.count;
       replaced += r.replaced;
       if (!r.removedAtEnd) { return r.line; }
@@ -498,6 +508,23 @@
       return trimmed + '。';
     });
     return { text: lines.join('\n'), count: total, replaced: replaced };
+  }
+
+  /** 対照表にある名前だけ絵文字に置き換える（ない名前はそのまま残す）。{ text, replaced } を返す */
+  function replaceEmojiNames(text, table) {
+    var r = stripEmojiNames(text, table, { keepUnknown: true });
+    return { text: r.text, replaced: r.replaced };
+  }
+
+  /** 対照表にない名前（重複なし・出てきた順）。登録するか削除するかを選んでもらう */
+  function findUnknownEmojiNames(text, table) {
+    var found = [];
+    String(text || '').split('\n').forEach(function (line) {
+      var names = [];
+      stripEmojiNamesInLine(line, table, { keepUnknown: true, unknown: names });
+      names.forEach(function (n) { if (found.indexOf(n) === -1) { found.push(n); } });
+    });
+    return found;
   }
 
   /** 絵文字の名前（:○○:）がいくつあるか */
@@ -1049,6 +1076,8 @@
     isValidUrl: isValidUrl,
     isYoutubeUrl: isYoutubeUrl,
     stripEmojiNames: stripEmojiNames,
-    countEmojiNames: countEmojiNames
+    countEmojiNames: countEmojiNames,
+    replaceEmojiNames: replaceEmojiNames,
+    findUnknownEmojiNames: findUnknownEmojiNames
   };
 }));

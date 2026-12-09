@@ -766,6 +766,18 @@ test('stripEmojiNames: 対照表にある名前は絵文字に置き換え、な
   assert.strictEqual(L.stripEmojiNames('a:constructor:b', T).text, 'ab');
 });
 
+test('replaceEmojiNames: 表にある名前だけ絵文字にし、ない名前はそのまま残す。残りの名前を拾える', () => {
+  const T = require('../js/emoji-table.js');
+  const text = '開催:sparkles:\nさんです:3つのハートの笑顔:\n感謝:ピカピカ: :ピカピカ: :ぽよ:（編集済み）';
+  const r = L.replaceEmojiNames(text, T);
+  assert.strictEqual(r.text, '開催✨\nさんです🥰\n感謝:ピカピカ: :ピカピカ: :ぽよ:');
+  assert.strictEqual(r.replaced, 2);
+  assert.deepStrictEqual(L.findUnknownEmojiNames(r.text, T), ['ピカピカ', 'ぽよ']);
+  const T2 = Object.assign({}, T, { 'ピカピカ': '✨' });
+  assert.strictEqual(L.replaceEmojiNames(r.text, T2).text, '開催✨\nさんです🥰\n感謝✨ ✨ :ぽよ:');
+  assert.strictEqual(L.stripEmojiNames('よろしく:ぽよ:', T).text, 'よろしく。');
+});
+
 test('countEmojiNames: 取り除く数と同じ数を返す', () => {
   const text = 'a:sparkles: b:+1::-1:\nc:ピカピカ:';
   assert.strictEqual(L.countEmojiNames(text), 4);

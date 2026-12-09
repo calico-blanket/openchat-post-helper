@@ -26,6 +26,7 @@
     talkEdited: false,    // ①のトーク本体を手で直したか（直したら自動では作り直さない）
     beforeStripEmoji: null, // 絵文字の名前を処理する前の原文（「変える前に戻す」用）
     emojiResultNote: '', // 直前の絵文字の処理の結果の文
+    autoEmoji: null, // 「文章を整える」で自動で置き換えた内容（{ before, replaced }。結果画面を開くとき取り込む）
     image: null,          // { mimeType, data, previewUrl }
     sharedStartedAt: null,
     list: { items: [], offset: 0, hasMore: false, query: null, loaded: false }
@@ -444,6 +445,7 @@
     if (json.categories) { state.boot.categories = json.categories; }
     if (json.tags) { state.boot.tags = json.tags; }
     if (json.authors) { state.boot.authors = json.authors; renderAuthorPicks(); }
+    if (json.emojiAliases) { state.boot.emojiAliases = json.emojiAliases; renderEmojiAliasList(); }
     if (json.kinds) {
       state.boot.config.kinds = json.kinds;
       renderKindRadios(currentKindValue());
@@ -506,6 +508,20 @@
     clearImage();
   }
 
+  /** 絵文字の名前の対照表（標準＋画面で登録したもの） */
+  function emojiTable() {
+    var extra = (state.boot && state.boot.emojiAliases) || {};
+    return Object.assign({}, window.EmojiTable || {}, extra);
+  }
+
+  /** 入力欄の本文の絵文字の名前を、表にあるものだけ絵文字に置き換える */
+  function autoReplaceEmoji() {
+    var before = $('inputText').value;
+    var r = L.replaceEmojiNames(before, emojiTable());
+    state.autoEmoji = r.replaced > 0 || r.text !== before ? { before: before, replaced: r.replaced } : null;
+    if (r.text !== before) { $('inputText').value = r.text; }
+  }
+
   function runAnalyze() {
     // 「meet.google.com/…」のように https:// が無ければ補う
     var url = L.normalizeUrl($('inputUrl').value);
@@ -521,6 +537,7 @@
       $('inputUrl').focus();
       return;
     }
+    autoReplaceEmoji();
     var button = $('analyzeButton');
     setBusy(button, true, '整えています…');
     announce('文章を整えています。30秒以上かかることがあります');
@@ -572,6 +589,7 @@
   }
 
   function startManual() {
+    autoReplaceEmoji();
     var url = $('inputUrl').value.trim();
     var source = $('inputSource').value || L.detectSource(url) || (state.image ? 'flyer' : 'other');
     openResult({
@@ -637,6 +655,14 @@
     state.summaryMode = false;
     state.prefixEdited = false;
     state.beforeStripEmoji = null;
+    state.emojiResultNote = '';
+    if (state.autoEmoji) {
+      state.beforeStripEmoji = state.autoEmoji.before;
+      state.emojiResultNote = state.autoEmoji.replaced > 0
+        ? '絵文字の名前 ' + state.autoEmoji.replaced + ' 個を絵文字にしました。'
+        : '';
+      state.autoEmoji = null;
+    }
     if (!analysis) { $('elapsedNote').hidden = true; }
 
     renderKindRadios(post.kind);
@@ -866,24 +892,97 @@
     renderThreadMessages(post);
   }
 
-  /** 原文に Slack の絵文字の名前（:○○:）があれば、取り除くボタンを出す */
+  /**
+   * 原文に、対照表にない絵文字の名前（:○○:）が残っていれば、登録するか削除するかを選ぶ欄を出す。
+   * 表にある名前は「文章を整える」のときに絵文字へ置き換え済み
+   */
   function updateEmojiNameBox(original) {
-    var count = L.countEmojiNames(original);
+    var unknown = L.findUnknownEmojiNames(original, emojiTable());
     var canUndo = state.beforeStripEmoji !== null;
-    $('emojiNameBox').hidden = count === 0 && !canUndo;
-    $('stripEmojiButton').hidden = count === 0;
+    var note = state.emojiResultNote || '';
+    $('emojiNameBox').hidden = unknown.length === 0 && !canUndo && !note;
+    $('stripEmojiButton').hidden = unknown.length === 0;
     $('undoStripEmojiButton').hidden = !canUndo;
-    $('emojiNameNote').textContent = count > 0
-      ? '原文に、Slack の絵文字の名前（:○○: の形）が ' + count + ' 個あります。押すと、対応する絵文字に置き換えます。対応するものがない名前（独自の絵文字など）は取り除き、行の最後だった所には「。」を付けます（句読点や閉じかっこがある行には付けません）。'
-      : state.emojiResultNote || '絵文字の名前を処理しました。スレッドの文を確かめてください。';
+    $('emojiNameNote').textContent = (note ? note + ' ' : '') + (unknown.length > 0
+      ? '絵文字にできなかった名前が ' + unknown.length + ' 種類あります。対応する絵文字を登録して置き換えるか、「残りの名前をすべて削除」で取り除きます（削除すると、行の最後だった所には「。」を付けます。句読点や閉じかっこがある行には付けません）。'
+      : '');
+    renderEmojiUnknownList(unknown);
   }
 
+  /** 残った名前ごとに、絵文字を入れて登録する行を作る（入力中の内容は、再描画で消さない） */
+  function renderEmojiUnknownList(unknown) {
+    var container = $('emojiUnknownList');
+    var key = unknown.join('\n');
+    if (container.getAttribute('data-key') === key) { return; }
+    container.setAttribute('data-key', key);
+    container.textContent = '';
+    unknown.forEach(function (name, index) {
+      var inputId = 'emojiAliasInput' + index;
+      var input = el('input', { type: 'text', id: inputId, className: 'emoji-input', 'aria-label': '「' + name + '」に対応する絵文字', placeholder: '絵文字を貼る', maxlength: '20' });
+      container.appendChild(el('li', {}, [
+        el('span', { className: 'name', text: ':' + name + ':' }),
+        input,
+        el('button', {
+          type: 'button', className: 'button secondary small', text: '登録して置き換える',
+          'aria-label': '「' + name + '」を登録して置き換える',
+          onClick: function () { registerEmojiAlias(name, input); }
+        })
+      ]));
+    });
+  }
+
+  function registerEmojiAlias(name, input) {
+    var emoji = input.value.trim();
+    if (!emoji) { alertMessage('「' + name + '」に対応する絵文字を入れてください'); input.focus(); return; }
+    gasCall({ action: 'setEmojiAlias', name: name, emoji: emoji }).then(function (json) {
+      updateBootLists(json);
+      var before = $('fOriginal').value;
+      var r = L.replaceEmojiNames(before, emojiTable());
+      if (state.beforeStripEmoji === null) { state.beforeStripEmoji = before; }
+      $('fOriginal').value = r.text;
+      state.emojiResultNote = '「' + name + '」を ' + emoji + ' として登録して、' + r.replaced + ' 個を置き換えました。';
+      refreshOutputs();
+      announce(state.emojiResultNote);
+    }).catch(function (err) { alertMessage(err.message); input.focus(); });
+  }
+
+  /** 登録した絵文字の一覧（設定画面。管理者だけ削除できる） */
+  function renderEmojiAliasList() {
+    var container = $('emojiAliasList');
+    if (!container) { return; }
+    var aliases = (state.boot && state.boot.emojiAliases) || {};
+    container.textContent = '';
+    var names = Object.keys(aliases);
+    if (names.length === 0) {
+      container.appendChild(el('li', {}, [el('span', { className: 'name', text: 'まだ登録はありません' })]));
+      return;
+    }
+    names.forEach(function (name) {
+      container.appendChild(el('li', {}, [
+        el('span', { className: 'name', text: ':' + name + ': → ' + aliases[name] }),
+        el('button', {
+          type: 'button', className: 'button danger small', text: '削除',
+          'aria-label': '「' + name + '」の登録を削除',
+          onClick: function () {
+            if (!window.confirm('「' + name + '」の登録を消します。よろしいですか？')) { return; }
+            gasCall({ action: 'removeEmojiAlias', name: name }).then(function (json) {
+              updateBootLists(json);
+              announce('「' + name + '」の登録を削除しました');
+              $('emojiAliasHeading').focus();
+            }).catch(function (err) { alertMessage(err.message); });
+          }
+        })
+      ]));
+    });
+  }
+
+  /** 残っている絵文字の名前を取り除く（表にある名前は絵文字にする） */
   function stripEmojiNames() {
     var before = $('fOriginal').value;
-    var result = L.stripEmojiNames(before, window.EmojiTable);
+    var result = L.stripEmojiNames(before, emojiTable());
     var removed = result.count - result.replaced;
-    state.emojiResultNote = '絵文字の名前 ' + result.count + ' 個のうち、' + result.replaced + ' 個を絵文字にして、' + removed + ' 個を取り除きました。スレッドの文を確かめてください。';
-    state.beforeStripEmoji = before;
+    state.emojiResultNote = '絵文字にできなかった名前 ' + removed + ' 個を取り除きました。スレッドの文を確かめてください。';
+    if (state.beforeStripEmoji === null) { state.beforeStripEmoji = before; }
     $('fOriginal').value = result.text;
     refreshOutputs();
     announce(state.emojiResultNote);
@@ -894,9 +993,10 @@
     if (state.beforeStripEmoji === null) { return; }
     $('fOriginal').value = state.beforeStripEmoji;
     state.beforeStripEmoji = null;
+    state.emojiResultNote = '';
     refreshOutputs();
     announce('変える前の原文に戻しました');
-    $('stripEmojiButton').focus();
+    $('stripEmojiButton').hidden ? $('emojiNameNote').focus() : $('stripEmojiButton').focus();
   }
 
   function renderWarnings(post) {
@@ -1309,6 +1409,7 @@
       renderManageList($(LIST_UI[type].list), (state.boot && state.boot[LIST_UI[type].key]) || [], type);
     });
     renderKindManageList();
+    renderEmojiAliasList();
   }
 
   /** 種別の一覧。組み込みは削除できない。追加分だけ削除ボタンを出す */

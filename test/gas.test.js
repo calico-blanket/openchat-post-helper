@@ -1010,6 +1010,33 @@ test('analyze: AI がタイトルに付けた外側の【】は外して返す',
   assert.strictEqual(post(env2, { action: 'analyze', text: '本文' }).title, '【告知】と【報告】');
 });
 
+// ---- 絵文字の名前の登録 ------------------------------------------------
+
+test('絵文字の登録: 追加・上書き・削除ができ、bootstrap で全員に返る。文字や数字は登録できない', () => {
+  const env = load();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(post(env, { action: 'bootstrap' }).emojiAliases)), {});
+  const added = post(env, { action: 'setEmojiAlias', name: ' :ピカ ピカ: ', emoji: '✨' });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(added.emojiAliases)), { 'ピカピカ': '✨' });
+  assert.strictEqual(post(env, { action: 'setEmojiAlias', name: 'ピカピカ', emoji: '🌟' }).emojiAliases['ピカピカ'], '🌟');
+  assert.strictEqual(post(env, { action: 'setEmojiAlias', name: 'ハート', emoji: '❤️' }).emojiAliases['ハート'], '❤️');
+  assert.match(post(env, { action: 'setEmojiAlias', name: 'x', emoji: 'abc' }).error, /絵文字を1つ/);
+  assert.match(post(env, { action: 'setEmojiAlias', name: 'x', emoji: '' }).error, /絵文字を1つ/);
+  assert.match(post(env, { action: 'setEmojiAlias', name: 'x', emoji: 'あ' }).error, /絵文字を1つ/);
+  assert.match(post(env, { action: 'setEmojiAlias', name: '', emoji: '✨' }).error, /名前を確かめて/);
+  assert.match(post(env, { action: 'removeEmojiAlias', name: 'いない' }).error, /登録されていない/);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(post(env, { action: 'removeEmojiAlias', name: 'ピカピカ' }).emojiAliases)), { 'ハート': '❤️' });
+  assert.match(post(env, { action: 'setEmojiAlias', name: 'x', emoji: '✨' }, 'wrong').error, /合言葉が一致しません/);
+});
+
+test('絵文字の登録: 入力する人も登録できるが、削除は管理者だけ', () => {
+  const env = load();
+  const { token } = addUser(env, '花子');
+  assert.strictEqual(post(env, { action: 'setEmojiAlias', name: 'ぽよ', emoji: '😀' }, token).ok, true);
+  const r = post(env, { action: 'removeEmojiAlias', name: 'ぽよ' }, token);
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /管理者だけ/);
+});
+
 // ---- 投稿者・発信者の候補 ----------------------------------------------
 
 test('投稿者の候補: 初期値は Config.gs の defaultAuthors、追加・並べ替え・削除ができ、0件も保てる', () => {
@@ -2456,7 +2483,8 @@ test('利用者: 入力する人は、管理者だけの操作（設定の変更
     { action: 'addAuthor', name: 'X' }, { action: 'removeAuthor', name: 'X' },
     { action: 'reorderAuthors', authors: [] }, { action: 'syncPublicSheet' },
     { action: 'listUsers' }, { action: 'createInvite' }, { action: 'cancelInvite', id: 'x' },
-    { action: 'setUserDisabled', id: 'x', disabled: true }, { action: 'removeUser', id: 'x' }
+    { action: 'setUserDisabled', id: 'x', disabled: true }, { action: 'removeUser', id: 'x' },
+    { action: 'removeEmojiAlias', name: 'x' }
   ];
   adminOnly.forEach((body) => {
     const result = post(env, body, token);

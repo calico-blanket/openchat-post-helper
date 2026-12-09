@@ -34,6 +34,8 @@ GET は「記録の一覧」（`?action=archive`）だけを受け付けます�
 | `reorderTags` | `tags: []` | `tags` |
 | `addKind` | `label` `description?` `schedule?: boolean` | `kinds`（組み込み＋追加分。`schedule: true` は日時・場所の行を出す型。名前の重複は不可、追加は20個まで） |
 | `removeKind` | `key` | `kinds`（組み込みの種別は削除できない） |
+| `setEmojiAlias` | `name`, `emoji` | `emojiAliases`（`{ 名前: 絵文字 }`。登録した全件。入力する人も呼べる。絵文字以外の文字・数字は拒否。300件まで） |
+| `removeEmojiAlias`（管理者のみ） | `name` | `emojiAliases` |
 | `addAuthor` / `removeAuthor` | `name` | `authors`（発信者の候補。0件も可） |
 | `syncPublicSheet` | なし | `count`（公開用スプレッドシートの「記録一覧」タブを作り直した件数）。未設定なら `skipped: true` |
 | `reorderAuthors` | `authors: []` | `authors` |
