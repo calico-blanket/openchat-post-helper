@@ -778,6 +778,12 @@ test('replaceEmojiNames: 表にある名前だけ絵文字にし、ない名前�
   assert.strictEqual(L.stripEmojiNames('よろしく:ぽよ:', T).text, 'よろしく。');
 });
 
+test('replaceEmojiNames: 文字を含まない名前（:100:）も、表にあれば絵文字にする。時刻は変えない', () => {
+  const T = require('../js/emoji-table.js');
+  assert.strictEqual(L.replaceEmojiNames('満点:100: 21:20:30 開始', T).text, '満点💯 21:20:30 開始');
+  assert.strictEqual(L.replaceEmojiNames('満点:100: 21:20:30 開始').text, '満点:100: 21:20:30 開始');
+});
+
 test('countEmojiNames: 取り除く数と同じ数を返す', () => {
   const text = 'a:sparkles: b:+1::-1:\nc:ピカピカ:';
   assert.strictEqual(L.countEmojiNames(text), 4);

@@ -449,7 +449,9 @@
     EMOJI_NAME_PATTERN.lastIndex = 0;
     while ((m = EMOJI_NAME_PATTERN.exec(line)) !== null) {
       var afterDigit = m.index > 0 && /[0-9]/.test(line.charAt(m.index - 1));
-      if (!EMOJI_NAME_LETTER.test(m[1]) || (afterDigit && /^[0-9]/.test(m[1]))) {
+      // 文字を含まない名前（:100: など）は、対照表にあるときだけ名前として扱う
+      var isName = EMOJI_NAME_LETTER.test(m[1]) || !!lookupEmoji(table, m[1]);
+      if (!isName || (afterDigit && /^[0-9]/.test(m[1]))) {
         // 名前でなければ、閉じのコロンを次の名前の始まりとして使えるよう1文字だけ進める
         EMOJI_NAME_PATTERN.lastIndex = m.index + 1;
         continue;
