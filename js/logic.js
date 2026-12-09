@@ -412,9 +412,10 @@
   }
 
   // Slack からコピーしたときに文字として残る絵文字の名前（:sparkles: や :ピカピカ: など）
-  //   名前は数字で始まらず、句読点・かっこ・空白を含まない60文字以内
+  //   名前は句読点・かっこ・空白を含まない60文字以内。数字で始まる名前（:3つのハートの笑顔:）も対象だが、
+  //   開きのコロンの直前が数字のときは時刻とみなして外す
   //   （「21:20よりスタート…致します:mega:」の時刻のコロンから文を巻き込まない）
-  var EMOJI_NAME_PATTERN = /:(?![0-9])([^\s:\/：、。，．,！？!?「」『』（）()【】]{1,60}):/g;
+  var EMOJI_NAME_PATTERN = /:([^\s:\/：、。，．,！？!?「」『』（）()【】]{1,60}):/g;
   // 名前には英字かかな・漢字を必ず含む（:+1: :-1: は例外として絵文字とみなす）
   var EMOJI_NAME_LETTER = /[A-Za-z\u3040-\u30ff\u3400-\u9fff]|^[+-]1$/;
   // この文字で終わる行には「。」を足さない
@@ -429,7 +430,8 @@
     var m;
     EMOJI_NAME_PATTERN.lastIndex = 0;
     while ((m = EMOJI_NAME_PATTERN.exec(line)) !== null) {
-      if (!EMOJI_NAME_LETTER.test(m[1])) {
+      var afterDigit = m.index > 0 && /[0-9]/.test(line.charAt(m.index - 1));
+      if (!EMOJI_NAME_LETTER.test(m[1]) || (afterDigit && /^[0-9]/.test(m[1]))) {
         // 名前でなければ、閉じのコロンを次の名前の始まりとして使えるよう1文字だけ進める
         EMOJI_NAME_PATTERN.lastIndex = m.index + 1;
         continue;

@@ -744,6 +744,12 @@ test('stripEmojiNames: 時刻・URL・ふつうのコロンは変えない', () 
   assert.strictEqual(L.stripEmojiNames('10:30:smile:').text, '10:30。');
 });
 
+test('stripEmojiNames: 数字で始まる名前（:3つのハートの笑顔:）も取り除き、時刻は巻き込まない', () => {
+  assert.strictEqual(L.stripEmojiNames('さんです:3つのハートの笑顔:\n司会：A').text, 'さんです。\n司会：A');
+  assert.strictEqual(L.stripEmojiNames('21:20よりスタート致します:mega:').text, '21:20よりスタート致します。');
+  assert.strictEqual(L.stripEmojiNames('日時 21:20~22:00 です').text, '日時 21:20~22:00 です');
+});
+
 test('countEmojiNames: 取り除く数と同じ数を返す', () => {
   const text = 'a:sparkles: b:+1::-1:\nc:ピカピカ:';
   assert.strictEqual(L.countEmojiNames(text), 4);
