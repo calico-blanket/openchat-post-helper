@@ -129,10 +129,11 @@
             </div>
           </fieldset>
           <div id="emojiNameBox" class="field" hidden>
-            <p class="help" id="emojiNameNote"></p>
+            <p class="help" id="emojiNameNote" tabindex="-1"></p>
+            <ul id="emojiUnknownList" class="manage-list"></ul>
             <div class="actions">
-              <button type="button" id="stripEmojiButton" class="button secondary" aria-describedby="emojiNameNote">絵文字の名前を取り除く</button>
-              <button type="button" id="undoStripEmojiButton" class="button secondary" hidden>取り除く前に戻す</button>
+              <button type="button" id="stripEmojiButton" class="button secondary" aria-describedby="emojiNameNote">残りの名前をすべて削除</button>
+              <button type="button" id="undoStripEmojiButton" class="button secondary" hidden>変える前に戻す</button>
             </div>
           </div>
           <p class="help">①で貼った投稿のスレッドに、上から順に1通ずつコピーして貼ります。原文は AI を通さず、そのまま使います。</p>
@@ -429,6 +430,12 @@
         </div>
       </section>
 
+      <section data-admin-only aria-labelledby="emojiAliasHeading">
+        <h2 id="emojiAliasHeading" tabindex="-1">登録した絵文字</h2>
+        <p class="help">「文章を整える」のあと、置き換えられなかった絵文字の名前に登録した絵文字です。全員の画面で使われます。標準の絵文字は最初から入っているので、ここには出ません。</p>
+        <ul id="emojiAliasList" class="manage-list"></ul>
+      </section>
+
       <section data-admin-only aria-labelledby="authorManageHeading">
         <h2 id="authorManageHeading" tabindex="-1">発信者／出演者の候補</h2>
         <p class="help">結果画面の「発信者／出演者」の下に、ボタンとして並びます。</p>
@@ -448,6 +455,7 @@
     </section>
   </main>
 
+  <script src="/js/emoji-table.js"></script>
   <script src="/js/logic.js"></script>
   <script src="/js/app.js"></script>
 </body>

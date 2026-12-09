@@ -39,6 +39,9 @@ var CATEGORIES_PROPERTY = 'CATEGORIES_JSON';
 var TAGS_PROPERTY = 'TAGS_JSON';
 var AUTHORS_PROPERTY = 'AUTHORS_JSON';
 var KINDS_PROPERTY = 'KINDS_JSON';
+// 絵文字の名前 → 絵文字 の登録（画面から追加。js/emoji-table.js の対照表にない名前だけを足す）
+var EMOJI_ALIASES_PROPERTY = 'EMOJI_ALIASES_JSON';
+var MAX_EMOJI_ALIASES = 300;
 var MAX_CUSTOM_KINDS = 20;
 var USERS_PROPERTY = 'USERS_JSON';
 var MAX_USERS = 30;
@@ -52,7 +55,7 @@ var INVALID_INVITE_MESSAGE = 'この招待リンクは使えません（使用�
 var ADMIN_ONLY_ACTIONS = [
   'addCategory', 'removeCategory', 'reorderCategories', 'addTag', 'removeTag', 'reorderTags',
   'addKind', 'removeKind', 'addAuthor', 'removeAuthor', 'reorderAuthors', 'syncPublicSheet',
-  'listUsers', 'createInvite', 'cancelInvite', 'setUserDisabled', 'removeUser'
+  'listUsers', 'createInvite', 'cancelInvite', 'setUserDisabled', 'removeUser', 'removeEmojiAlias'
 ];
 
 // 保存先シート。1行1件。
@@ -142,6 +145,8 @@ function doPost(e) {
       case 'addAuthor': return jsonResponse_(handleAddListItem_(body, 'author'));
       case 'removeAuthor': return jsonResponse_(handleRemoveListItem_(body, 'author'));
       case 'reorderAuthors': return jsonResponse_(handleReorderList_(body.authors, 'author'));
+      case 'setEmojiAlias': return jsonResponse_(withLock_(function () { return handleSetEmojiAlias_(body); }));
+      case 'removeEmojiAlias': return jsonResponse_(withLock_(function () { return handleRemoveEmojiAlias_(body); }));
       case 'syncPublicSheet': return jsonResponse_(withLock_(function () { return syncPublicSheet_(); }));
       case 'listUsers': return jsonResponse_(handleListUsers_());
       case 'createInvite': return jsonResponse_(withLock_(function () { return handleCreateInvite_(); }));
@@ -491,6 +496,7 @@ function handleBootstrap_(auth) {
     categories: getCategories_(),
     tags: getTags_(),
     authors: getAuthors_(),
+    emojiAliases: getEmojiAliases_(),
     geminiConfigured: !!getProperty_('GEMINI_API_KEY'),
     jevConfigured: !!getProperty_('TYPESAFE_API_KEY'),
     claudeConfigured: !!getProperty_('ANTHROPIC_API_KEY'),
@@ -2648,6 +2654,60 @@ function getAuthors_() {
     writeJsonList_(AUTHORS_PROPERTY, list);
   }
   return list;
+}
+
+// ---- 絵文字の名前の登録（スクリプトプロパティ。全員で共有） ------------------
+
+/** 絵文字の名前 → 絵文字 の登録（{ 名前: 絵文字 }）。壊れていれば空にする */
+function getEmojiAliases_() {
+  var raw = PropertiesService.getScriptProperties().getProperty(EMOJI_ALIASES_PROPERTY);
+  if (!raw) { return {}; }
+  try {
+    var obj = JSON.parse(raw);
+    if (!obj || Object.prototype.toString.call(obj) !== '[object Object]') { return {}; }
+    var clean = {};
+    Object.keys(obj).forEach(function (k) {
+      if (typeof obj[k] === 'string' && obj[k]) { clean[k] = obj[k]; }
+    });
+    return clean;
+  } catch (e) {
+    return {};
+  }
+}
+
+/** 名前は小文字・空白なしにそろえる（画面側の対照表の引き方と同じ） */
+function normalizeEmojiName_(name) {
+  return String(name || '').trim().replace(/^:+|:+$/g, '').toLowerCase().replace(/[\s\u3000]/g, '');
+}
+
+/** 登録する絵文字として使える文字列か（英数字・かな・漢字・記号の文字は不可。短い絵文字だけ） */
+function isValidEmojiValue_(value) {
+  var v = String(value || '').trim();
+  if (!v || v.length > 20) { return false; }
+  return !/[\u0000-\u007F\u3040-\u30FF\u3400-\u9FFF\uFF00-\uFFEF\s]/.test(v.replace(/\uFE0F|\u200D/g, ''));
+}
+
+function handleSetEmojiAlias_(body) {
+  var name = normalizeEmojiName_(body.name);
+  var emoji = String(body.emoji || '').trim();
+  if (!name || name.length > 60 || /[:\/]/.test(name)) { throw new Error('絵文字の名前を確かめてください'); }
+  if (!isValidEmojiValue_(emoji)) { throw new Error('対応させる絵文字を1つ入れてください（文字や数字は登録できません）'); }
+  var aliases = getEmojiAliases_();
+  if (!Object.prototype.hasOwnProperty.call(aliases, name) && Object.keys(aliases).length >= MAX_EMOJI_ALIASES) {
+    throw new Error('登録できる絵文字は ' + MAX_EMOJI_ALIASES + ' 個までです。設定画面で不要なものを消してください');
+  }
+  aliases[name] = emoji;
+  PropertiesService.getScriptProperties().setProperty(EMOJI_ALIASES_PROPERTY, JSON.stringify(aliases));
+  return { ok: true, emojiAliases: aliases };
+}
+
+function handleRemoveEmojiAlias_(body) {
+  var name = normalizeEmojiName_(body.name);
+  var aliases = getEmojiAliases_();
+  if (!Object.prototype.hasOwnProperty.call(aliases, name)) { throw new Error('登録されていない絵文字の名前です: ' + name); }
+  delete aliases[name];
+  PropertiesService.getScriptProperties().setProperty(EMOJI_ALIASES_PROPERTY, JSON.stringify(aliases));
+  return { ok: true, emojiAliases: aliases };
 }
 
 function readJsonList_(property) {

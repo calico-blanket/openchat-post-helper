@@ -382,3 +382,6 @@ textarea { resize: vertical; }
 .help-toc ol { margin: 0; }
 .help-faq dt { font-weight: 700; margin-top: 16px; }
 .help-faq dd { margin: 4px 0 0; }
+
+/* 絵文字の名前を登録する欄 */
+.manage-list .emoji-input { flex: 0 1 9em; min-width: 6em; }

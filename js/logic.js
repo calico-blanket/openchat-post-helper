@@ -412,56 +412,121 @@
   }
 
   // Slack からコピーしたときに文字として残る絵文字の名前（:sparkles: や :ピカピカ: など）
-  //   名前は数字で始まらず、句読点・かっこ・空白を含まない60文字以内
+  //   名前は句読点・かっこ・空白を含まない60文字以内。数字で始まる名前（:3つのハートの笑顔:）も対象だが、
+  //   開きのコロンの直前が数字のときは時刻とみなして外す
   //   （「21:20よりスタート…致します:mega:」の時刻のコロンから文を巻き込まない）
-  var EMOJI_NAME_PATTERN = /:(?![0-9])([^\s:\/：、。，．,！？!?「」『』（）()【】]{1,60}):/g;
+  var EMOJI_NAME_PATTERN = /:([^\s:\/：、。，．,！？!?「」『』（）()【】]{1,60}):/g;
   // 名前には英字かかな・漢字を必ず含む（:+1: :-1: は例外として絵文字とみなす）
   var EMOJI_NAME_LETTER = /[A-Za-z\u3040-\u30ff\u3400-\u9fff]|^[+-]1$/;
   // この文字で終わる行には「。」を足さない
   var LINE_END_PUNCTUATION = /[。．.！!？?、，,」』）)】〕］\]〉》>＞…‥♪〜~：:]$/;
 
-  /** 1行から絵文字の名前を取り除く。{ line, count, removedAtEnd } を返す */
-  function stripEmojiNamesInLine(line) {
+  // 肌の色の指定（:+1::skin-tone-3: の後ろ側）→ 修飾文字
+  var SKIN_TONES = { 2: '\uD83C\uDFFB', 3: '\uD83C\uDFFC', 4: '\uD83C\uDFFD', 5: '\uD83C\uDFFE', 6: '\uD83C\uDFFF' };
+
+  /** 対照表から絵文字を引く（名前は小文字・空白なし）。無ければ空文字 */
+  function lookupEmoji(table, name) {
+    if (!table) { return ''; }
+    var key = String(name).toLowerCase().replace(/[\s\u3000]/g, '');
+    return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : '';
+  }
+
+  /**
+   * 1行の絵文字の名前を、対照表の絵文字に置き換える（table を渡さない・表にない名前は取り除く）。
+   * { line, count, replaced, removedAtEnd } を返す（count は置き換えと取り除きの合計）。
+   */
+  function stripEmojiNamesInLine(line, table, opts) {
+    var keepUnknown = !!(opts && opts.keepUnknown);
+    var unknown = (opts && opts.unknown) || null;
     var MARK = '\u0000';
     var out = '';
     var last = 0;
     var count = 0;
+    var replaced = 0;
+    var prevEnd = -1;
+    var prevReplaced = false;
     var m;
     EMOJI_NAME_PATTERN.lastIndex = 0;
     while ((m = EMOJI_NAME_PATTERN.exec(line)) !== null) {
-      if (!EMOJI_NAME_LETTER.test(m[1])) {
+      var afterDigit = m.index > 0 && /[0-9]/.test(line.charAt(m.index - 1));
+      // 文字を含まない名前（:100: など）は、対照表にあるときだけ名前として扱う
+      var isName = EMOJI_NAME_LETTER.test(m[1]) || !!lookupEmoji(table, m[1]);
+      if (!isName || (afterDigit && /^[0-9]/.test(m[1]))) {
         // 名前でなければ、閉じのコロンを次の名前の始まりとして使えるよう1文字だけ進める
         EMOJI_NAME_PATTERN.lastIndex = m.index + 1;
         continue;
       }
-      out += line.slice(last, m.index) + MARK;
+      var emoji = lookupEmoji(table, m[1]);
+      var tone = /^skin-tone-([2-6])$/.exec(m[1]);
+      out += line.slice(last, m.index);
+      if (tone && prevReplaced && prevEnd === m.index) {
+        out = out.replace(/\uFE0F$/, '') + SKIN_TONES[tone[1]];
+        prevReplaced = true;
+      } else if (emoji) {
+        out += emoji;
+        replaced++;
+        prevReplaced = true;
+      } else if (keepUnknown) {
+        // 表にない名前は、そのまま残す（残った名前は画面で登録するか削除する）
+        out += line.slice(m.index, EMOJI_NAME_PATTERN.lastIndex);
+        if (unknown) { unknown.push(m[1]); }
+        prevReplaced = false;
+        prevEnd = EMOJI_NAME_PATTERN.lastIndex;
+        last = EMOJI_NAME_PATTERN.lastIndex;
+        continue;
+      } else {
+        out += MARK;
+        prevReplaced = false;
+      }
+      prevEnd = EMOJI_NAME_PATTERN.lastIndex;
       last = EMOJI_NAME_PATTERN.lastIndex;
       count++;
     }
     out += line.slice(last);
     var removedAtEnd = new RegExp(MARK + '[\\s' + MARK + ']*$').test(out);
-    return { line: out.split(MARK).join(''), count: count, removedAtEnd: removedAtEnd };
+    return { line: out.split(MARK).join(''), count: count, replaced: replaced, removedAtEnd: removedAtEnd };
   }
 
   /**
-   * Slack の絵文字の名前（:○○:）を取り除く純粋関数。
-   *   - 行の最後にあった名前を取り除いたとき、その行が句読点や閉じかっこで終わっていなければ「。」を付ける
+   * Slack の絵文字の名前（:○○:）を処理する純粋関数。
+   *   - 対照表（table）に名前があれば、その絵文字に置き換える。表にない名前（独自の絵文字など）は取り除く。
+   *     table を渡さなければ、すべて取り除く
+   *   - 取り除いた名前が行の最後にあったとき、その行が句読点や閉じかっこで終わっていなければ「。」を付ける
    *   - 行の途中にあった名前は取り除くだけ。絵文字だけの行は空の行として残す
    *   - Slack のコピーで最後に付く「（編集済み）」も取り除く
-   * { text, count } を返す（count は取り除いた絵文字の名前の数）。
+   * { text, count, replaced } を返す（count は処理した名前の数、replaced はそのうち置き換えた数）。
    */
-  function stripEmojiNames(text) {
+  function stripEmojiNames(text, table, opts) {
     var source = String(text || '').replace(/[ \t\u3000]*[（(](?:編集済み|edited)[）)][ \t\u3000]*(\n*)$/, '$1');
     var total = 0;
+    var replaced = 0;
     var lines = source.split('\n').map(function (line) {
-      var r = stripEmojiNamesInLine(line);
+      var r = stripEmojiNamesInLine(line, table, opts);
       total += r.count;
+      replaced += r.replaced;
       if (!r.removedAtEnd) { return r.line; }
       var trimmed = r.line.replace(/[ \t\u3000]+$/, '');
       if (!trimmed.trim() || LINE_END_PUNCTUATION.test(trimmed)) { return trimmed; }
       return trimmed + '。';
     });
-    return { text: lines.join('\n'), count: total };
+    return { text: lines.join('\n'), count: total, replaced: replaced };
+  }
+
+  /** 対照表にある名前だけ絵文字に置き換える（ない名前はそのまま残す）。{ text, replaced } を返す */
+  function replaceEmojiNames(text, table) {
+    var r = stripEmojiNames(text, table, { keepUnknown: true });
+    return { text: r.text, replaced: r.replaced };
+  }
+
+  /** 対照表にない名前（重複なし・出てきた順）。登録するか削除するかを選んでもらう */
+  function findUnknownEmojiNames(text, table) {
+    var found = [];
+    String(text || '').split('\n').forEach(function (line) {
+      var names = [];
+      stripEmojiNamesInLine(line, table, { keepUnknown: true, unknown: names });
+      names.forEach(function (n) { if (found.indexOf(n) === -1) { found.push(n); } });
+    });
+    return found;
   }
 
   /** 絵文字の名前（:○○:）がいくつあるか */
@@ -1013,6 +1078,8 @@
     isValidUrl: isValidUrl,
     isYoutubeUrl: isYoutubeUrl,
     stripEmojiNames: stripEmojiNames,
-    countEmojiNames: countEmojiNames
+    countEmojiNames: countEmojiNames,
+    replaceEmojiNames: replaceEmojiNames,
+    findUnknownEmojiNames: findUnknownEmojiNames
   };
 }));

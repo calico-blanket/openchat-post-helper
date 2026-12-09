@@ -744,6 +744,46 @@ test('stripEmojiNames: 時刻・URL・ふつうのコロンは変えない', () 
   assert.strictEqual(L.stripEmojiNames('10:30:smile:').text, '10:30。');
 });
 
+test('stripEmojiNames: 数字で始まる名前（:3つのハートの笑顔:）も取り除き、時刻は巻き込まない', () => {
+  assert.strictEqual(L.stripEmojiNames('さんです:3つのハートの笑顔:\n司会：A').text, 'さんです。\n司会：A');
+  assert.strictEqual(L.stripEmojiNames('21:20よりスタート致します:mega:').text, '21:20よりスタート致します。');
+  assert.strictEqual(L.stripEmojiNames('日時 21:20~22:00 です').text, '日時 21:20~22:00 です');
+});
+
+test('stripEmojiNames: 対照表にある名前は絵文字に置き換え、ない名前は取り除く', () => {
+  const T = require('../js/emoji-table.js');
+  const r = L.stripEmojiNames('ご参加ください:sparkles:\nさんです:3つのハートの笑顔:\n感謝:オリジナル絵文字:\nやった:tada: 終わり', T);
+  assert.strictEqual(r.text, 'ご参加ください✨\nさんです🥰\n感謝。\nやった🎉 終わり');
+  assert.strictEqual(r.count, 4);
+  assert.strictEqual(r.replaced, 3);
+  // 表を渡さなければ、これまでどおりすべて取り除く
+  assert.strictEqual(L.stripEmojiNames('よろしく:pray:').text, 'よろしく。');
+  // 時刻・URL・ふつうのコロンは変えない
+  assert.strictEqual(L.stripEmojiNames('21:20~22:00 開始 https://a.example/x', T).text, '21:20~22:00 開始 https://a.example/x');
+  // 肌の色: 直前の絵文字に付ける。単独なら取り除く。表にない名前（constructor など）で落ちない
+  assert.strictEqual(L.stripEmojiNames('お願い:+1::skin-tone-3:', T).text, 'お願い👍🏼');
+  assert.strictEqual(L.stripEmojiNames('x :skin-tone-3: y', T).text, 'x  y');
+  assert.strictEqual(L.stripEmojiNames('a:constructor:b', T).text, 'ab');
+});
+
+test('replaceEmojiNames: 表にある名前だけ絵文字にし、ない名前はそのまま残す。残りの名前を拾える', () => {
+  const T = require('../js/emoji-table.js');
+  const text = '開催:sparkles:\nさんです:3つのハートの笑顔:\n感謝:ピカピカ: :ピカピカ: :ぽよ:（編集済み）';
+  const r = L.replaceEmojiNames(text, T);
+  assert.strictEqual(r.text, '開催✨\nさんです🥰\n感謝:ピカピカ: :ピカピカ: :ぽよ:');
+  assert.strictEqual(r.replaced, 2);
+  assert.deepStrictEqual(L.findUnknownEmojiNames(r.text, T), ['ピカピカ', 'ぽよ']);
+  const T2 = Object.assign({}, T, { 'ピカピカ': '✨' });
+  assert.strictEqual(L.replaceEmojiNames(r.text, T2).text, '開催✨\nさんです🥰\n感謝✨ ✨ :ぽよ:');
+  assert.strictEqual(L.stripEmojiNames('よろしく:ぽよ:', T).text, 'よろしく。');
+});
+
+test('replaceEmojiNames: 文字を含まない名前（:100:）も、表にあれば絵文字にする。時刻は変えない', () => {
+  const T = require('../js/emoji-table.js');
+  assert.strictEqual(L.replaceEmojiNames('満点:100: 21:20:30 開始', T).text, '満点💯 21:20:30 開始');
+  assert.strictEqual(L.replaceEmojiNames('満点:100: 21:20:30 開始').text, '満点:100: 21:20:30 開始');
+});
+
 test('countEmojiNames: 取り除く数と同じ数を返す', () => {
   const text = 'a:sparkles: b:+1::-1:\nc:ピカピカ:';
   assert.strictEqual(L.countEmojiNames(text), 4);
