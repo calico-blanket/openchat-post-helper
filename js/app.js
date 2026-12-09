@@ -526,6 +526,8 @@
     // 「meet.google.com/…」のように https:// が無ければ補う
     var url = L.normalizeUrl($('inputUrl').value);
     $('inputUrl').value = url;
+    // 本文を読む前に、絵文字の名前を置き換える（GAS へは置き換えたあとの本文を送る）
+    autoReplaceEmoji();
     var text = $('inputText').value;
     if (!url && !text.trim() && !state.image) {
       alertMessage('URL・本文・画像のどれかを入れてください');
@@ -537,7 +539,6 @@
       $('inputUrl').focus();
       return;
     }
-    autoReplaceEmoji();
     var button = $('analyzeButton');
     setBusy(button, true, '整えています…');
     announce('文章を整えています。30秒以上かかることがあります');
