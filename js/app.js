@@ -24,7 +24,8 @@
     prefixEdited: false,  // 前置きを手で書き換えたか
     useThreadEdited: false, // 「スレッドにも投稿する」を手で切り替えたか
     talkEdited: false,    // ①のトーク本体を手で直したか（直したら自動では作り直さない）
-    beforeStripEmoji: null, // 絵文字の名前を取り除く前の原文（「取り除く前に戻す」用）
+    beforeStripEmoji: null, // 絵文字の名前を処理する前の原文（「変える前に戻す」用）
+    emojiResultNote: '', // 直前の絵文字の処理の結果の文
     image: null,          // { mimeType, data, previewUrl }
     sharedStartedAt: null,
     list: { items: [], offset: 0, hasMore: false, query: null, loaded: false }
@@ -873,17 +874,19 @@
     $('stripEmojiButton').hidden = count === 0;
     $('undoStripEmojiButton').hidden = !canUndo;
     $('emojiNameNote').textContent = count > 0
-      ? '原文に、Slack の絵文字の名前（:○○: の形）が ' + count + ' 個あります。取り除くと、行の最後だった所には「。」を付けます（句読点や閉じかっこがある行には付けません）。'
-      : '絵文字の名前を取り除きました。スレッドの文を確かめてください。';
+      ? '原文に、Slack の絵文字の名前（:○○: の形）が ' + count + ' 個あります。押すと、対応する絵文字に置き換えます。対応するものがない名前（独自の絵文字など）は取り除き、行の最後だった所には「。」を付けます（句読点や閉じかっこがある行には付けません）。'
+      : state.emojiResultNote || '絵文字の名前を処理しました。スレッドの文を確かめてください。';
   }
 
   function stripEmojiNames() {
     var before = $('fOriginal').value;
-    var result = L.stripEmojiNames(before);
+    var result = L.stripEmojiNames(before, window.EmojiTable);
+    var removed = result.count - result.replaced;
+    state.emojiResultNote = '絵文字の名前 ' + result.count + ' 個のうち、' + result.replaced + ' 個を絵文字にして、' + removed + ' 個を取り除きました。スレッドの文を確かめてください。';
     state.beforeStripEmoji = before;
     $('fOriginal').value = result.text;
     refreshOutputs();
-    announce('絵文字の名前を ' + result.count + ' 個取り除きました');
+    announce(state.emojiResultNote);
     $('undoStripEmojiButton').focus();
   }
 
@@ -892,7 +895,7 @@
     $('fOriginal').value = state.beforeStripEmoji;
     state.beforeStripEmoji = null;
     refreshOutputs();
-    announce('取り除く前の原文に戻しました');
+    announce('変える前の原文に戻しました');
     $('stripEmojiButton').focus();
   }
 

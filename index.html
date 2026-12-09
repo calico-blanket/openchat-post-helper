@@ -131,8 +131,8 @@
           <div id="emojiNameBox" class="field" hidden>
             <p class="help" id="emojiNameNote"></p>
             <div class="actions">
-              <button type="button" id="stripEmojiButton" class="button secondary" aria-describedby="emojiNameNote">絵文字の名前を取り除く</button>
-              <button type="button" id="undoStripEmojiButton" class="button secondary" hidden>取り除く前に戻す</button>
+              <button type="button" id="stripEmojiButton" class="button secondary" aria-describedby="emojiNameNote">絵文字の名前を絵文字にする</button>
+              <button type="button" id="undoStripEmojiButton" class="button secondary" hidden>変える前に戻す</button>
             </div>
           </div>
           <p class="help">①で貼った投稿のスレッドに、上から順に1通ずつコピーして貼ります。原文は AI を通さず、そのまま使います。</p>
@@ -448,6 +448,7 @@
     </section>
   </main>
 
+  <script src="/js/emoji-table.js"></script>
   <script src="/js/logic.js"></script>
   <script src="/js/app.js"></script>
 </body>
